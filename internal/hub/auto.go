@@ -195,7 +195,7 @@ func (h *Hub) straightToProd(ctx context.Context, a state.App, b core.Build) {
 	at := passed.Add(time.Duration(a.ProdWaitMinutes) * time.Minute)
 	if h.cfg.Now().Before(at) {
 		h.note(a.ID, autoState{State: "waiting", At: &at,
-			Detail: fmt.Sprintf("%s goes live in prod at %s.", short(b.Commit), at.Local().Format("15:04"))})
+			Detail: fmt.Sprintf("%s goes live in prod after the %d minute wait.", short(b.Commit), a.ProdWaitMinutes)})
 		return
 	}
 	rel, err := h.release(ctx, a, b)

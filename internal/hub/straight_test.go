@@ -44,7 +44,7 @@ func TestStraightToProdWaitsThenDeploysToProdAndSkipsDev(t *testing.T) {
 	if r.running(core.Prod) != "" || r.running(core.Dev) != "" {
 		t.Fatalf("deployed too early: prod %q dev %q", r.running(core.Prod), r.running(core.Dev))
 	}
-	if a := r.auto(); a == nil || a.State != "waiting" || a.At == nil || !strings.Contains(a.Detail, "goes live in prod at") {
+	if a := r.auto(); a == nil || a.State != "waiting" || a.At == nil || !strings.Contains(a.Detail, "goes live in prod after the 10 minute wait") {
 		t.Fatalf("auto = %+v", a)
 	}
 	r.advance(9 * time.Minute)

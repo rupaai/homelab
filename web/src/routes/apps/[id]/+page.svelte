@@ -150,7 +150,7 @@
 						<strong>{autoStateLabel(app.autoPromote.state)}.</strong>
 						{app.autoPromote.detail}
 						{#if app.autoPromote.state === 'waiting' && app.autoPromote.at}
-							<span class="muted">Promotes {countdown(app.autoPromote.at, clock.now)}.</span>
+							<span class="muted">{app.promotion === 'straight-to-prod' ? 'Goes live in prod' : 'Promotes'} {countdown(app.autoPromote.at, clock.now)}.</span>
 						{/if}
 					</p>
 				{/if}
