@@ -92,6 +92,7 @@ function fixApp(a: AppView): AppView {
 	return {
 		...a,
 		promoteAfter: a.promoteAfter ?? '',
+		prodWaitMinutes: a.prodWaitMinutes ?? 5,
 		autoPromote: a.autoPromote ?? null,
 		held: list(a.held),
 		mirror: a.mirror ?? null,
@@ -161,7 +162,7 @@ const realApi: Api = {
 		if (q.limit) p.set('limit', String(q.limit));
 		return list(await request('GET', `/api/activity?${p}`));
 	},
-	setPromotion: async (id, mode) => fixApp(await request<AppView>('PUT', `/api/apps/${enc(id)}/promotion`, { mode })),
+	setPromotion: async (id, mode, minutes) => fixApp(await request<AppView>('PUT', `/api/apps/${enc(id)}/promotion`, minutes === undefined ? { mode } : { mode, minutes })),
 	removeApp: (id) => request('DELETE', `/api/apps/${enc(id)}`),
 	appSecrets: async (id): Promise<AppSecretsView> => {
 		const r = await request<{ envs: (Omit<EnvSecrets, 'saved'> & { saved?: EnvSecrets['saved'] | null })[] | null; canSeeValues?: boolean }>('GET', `/api/apps/${enc(id)}/secrets`);

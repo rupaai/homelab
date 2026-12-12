@@ -24,7 +24,7 @@
 	const app = $derived(appsStore.get(id));
 
 	let sheet = $state<null | { kind: 'promote' | 'deploy' | 'turnoff' } | { kind: 'rollback'; env: EnvName } | { kind: 'restart'; env: EnvName } | { kind: 'mode'; mode: PromotionMode } | { kind: 'remove' }>(null);
-	const modes: PromotionMode[] = ['manual', 'auto-dev', 'auto'];
+	const modes: PromotionMode[] = ['manual', 'auto-dev', 'auto', 'straight-to-prod'];
 	let admin = $state(false);
 	let events = $state<ActivityEvent[]>([]);
 	let eventsLoaded = $state(false);
@@ -140,7 +140,7 @@
 									sheet = { kind: 'mode', mode: m };
 								}}
 							/>
-							<span><strong>{promotionLabel(m)}</strong><span class="muted small">{promotionHelp(m, app.promoteAfter)}</span></span>
+							<span><strong>{promotionLabel(m)}</strong><span class="muted small">{promotionHelp(m, app.promoteAfter, app.prodWaitMinutes)}</span></span>
 						</label>
 					{/each}
 				</fieldset>

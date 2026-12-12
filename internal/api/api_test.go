@@ -767,6 +767,13 @@ func TestMilestone2Endpoints(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"promotion":"auto"`) {
 		t.Fatalf("promotion: %d %s", rec.Code, rec.Body)
 	}
+	rec = send("PUT", "/api/apps/movies/promotion", `{"mode":"straight-to-prod","minutes":12}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"promotion":"straight-to-prod"`) || !strings.Contains(rec.Body.String(), `"prodWaitMinutes":12`) {
+		t.Fatalf("straight to prod: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send("PUT", "/api/apps/movies/promotion", `{"mode":"straight-to-prod","minutes":2000}`); rec.Code != 400 {
+		t.Fatalf("too many minutes: %d %s", rec.Code, rec.Body)
+	}
 	if rec := send("PUT", "/api/apps/movies/promotion", `{"mode":"often"}`); rec.Code != 400 {
 		t.Fatalf("bad mode: %d", rec.Code)
 	}

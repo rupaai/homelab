@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rupaai/homelab/internal/core"
@@ -67,6 +68,7 @@ func (h *Hub) AddApp(ctx context.Context, repo, branch string, by core.Viewer) (
 // ---- Builds (C4) ----
 
 // CheckBuilds looks for new passing builds once. For auto-dev apps, a new one goes to dev.
+// For straight-to-prod apps it goes to prod after the wait the app has set.
 func (h *Hub) CheckBuilds(ctx context.Context) {
 	apps, err := h.store.Apps(ctx)
 	if err != nil {
@@ -106,6 +108,10 @@ func (h *Hub) CheckBuilds(ctx context.Context) {
 		}
 		if a.Promotion == core.PromotionManual {
 			continue // manual: the companion shows the build and offers "Deploy to dev"
+		}
+		if a.Promotion == core.PromotionStraightToProd {
+			h.straightToProd(ctx, a, b) // skips dev
+			continue
 		}
 		dev, err := h.store.Env(ctx, a.ID, core.Dev)
 		if err != nil || dev.LastBuild == b.Commit {
@@ -417,21 +423,29 @@ func (h *Hub) promoteAs(ctx context.Context, appID, actor, verb string) error {
 	h.setBusy(appID, core.Prod, "Promoting "+rel.Label())
 	h.logEvent(ctx, state.Event{Actor: actor, App: appID, Env: core.Prod, Action: "promote.started",
 		Detail: fmt.Sprintf("%s %s (%s) from dev to prod", verb, rel.Label(), firstLine(rel.Message))})
-	go func() {
-		defer h.Kick() // runs last: if the promote stopped prod and failed, the old version starts again
-		defer lock.Unlock()
-		defer h.setBusy(appID, core.Prod, "")
-		ctx := context.WithoutCancel(ctx)
-		if err := h.promote(ctx, a, rel, actor); err != nil {
-			h.logEvent(ctx, state.Event{Actor: actor, App: appID, Env: core.Prod, Action: "promote.failed", Detail: err.Error()})
-		}
-	}()
+	h.runPromote(ctx, a, rel, actor, lock, true)
 	return nil
 }
 
+// runPromote runs a promote in the background. The caller holds lock; it is let go when
+// the promote ends. stamp makes prod's own version of the release first.
+func (h *Hub) runPromote(ctx context.Context, a state.App, rel core.Release, actor string, lock *sync.Mutex, stamp bool) {
+	go func() {
+		defer h.Kick() // runs last: if the promote stopped prod and failed, the old version starts again
+		defer lock.Unlock()
+		defer h.setBusy(a.ID, core.Prod, "")
+		ctx := context.WithoutCancel(ctx)
+		if stamp {
+			h.stampVersion(ctx, a, &rel, core.Prod)
+		}
+		if err := h.promote(ctx, a, rel, actor); err != nil {
+			h.logEvent(ctx, state.Event{Actor: actor, App: a.ID, Env: core.Prod, Action: "promote.failed", Detail: err.Error()})
+		}
+	}()
+}
+
+// promote puts rel on prod. Its version is already set (a prod version, no -dev mark).
 func (h *Hub) promote(ctx context.Context, a state.App, rel core.Release, actor string) error {
-	// Prod gets its own version of the same commit (v0.4.0 for dev's v0.4.0-dev.2), or none.
-	h.stampVersion(ctx, a, &rel, core.Prod)
 	spec, err := h.spec(ctx, a, core.Prod, rel)
 	if err != nil {
 		return fmt.Errorf("Nothing changed: %w", err)

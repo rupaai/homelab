@@ -330,6 +330,7 @@ func (c *Client) LatestBuild(ctx context.Context, repo, branch, workflow string)
 			Status     string `json:"status"`
 			Conclusion string `json:"conclusion"`
 			HTMLURL    string `json:"html_url"`
+			UpdatedAt  string `json:"updated_at"`
 		} `json:"workflow_runs"`
 	}
 	if err := json.Unmarshal(body, &res); err != nil {
@@ -347,7 +348,11 @@ func (c *Client) LatestBuild(ctx context.Context, repo, branch, workflow string)
 			status = core.BuildFailed
 		}
 	}
-	return core.Build{Commit: r.HeadSHA, Status: status, URL: r.HTMLURL}, nil
+	b := core.Build{Commit: r.HeadSHA, Status: status, URL: r.HTMLURL}
+	if t, err := time.Parse(time.RFC3339, r.UpdatedAt); err == nil && status != core.BuildRunning {
+		b.Finished = t // a finished run isn't updated again, so this is when it ended
+	}
+	return b, nil
 }
 
 // ---- core.Registry ----

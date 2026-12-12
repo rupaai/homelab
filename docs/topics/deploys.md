@@ -5,7 +5,7 @@ How a build of an app gets to dev and prod, and how it goes back. Back to [the m
 ## In short
 
 - An app's CI builds an image. Homelab picks up each passing build and runs that exact image on **dev**.
-- **Prod** gets a build only when someone promotes it, or when the app is on `auto` and dev has stayed healthy for a set time.
+- **Prod** gets a build only when someone promotes it, when the app is on `auto` and dev has stayed healthy for a set time, or when the app is on `straight-to-prod` and the build has passed for the chosen minutes.
 - A promote copies prod's data first. If the new version does not start or does not stay healthy, Homelab puts the old version back with its data.
 - Rollback starts the version before the current one. You do it by hand, or Homelab does it itself for 10 minutes after a promote.
 - An admin can restart an environment. Homelab makes fresh containers from the build that environment runs now, so new secrets and settings are picked up. The build does not change.
@@ -21,8 +21,9 @@ How a build of an app gets to dev and prod, and how it goes back. Back to [the m
 5. **Reconcile.** Every 15 seconds (`ReconcileEvery`), the reconciler in [hub.go](../../internal/hub/hub.go) (`Reconcile`) looks at Docker once for all containers, then checks each app under its lock (`observeApp`). If an environment runs another digest, has stopped, or a service next to it stopped, Homelab deploys it.
 6. **Deploy.** `deploy` builds the spec, then `Prepare` writes the files and pulls the image. Then `Deploy` runs `docker compose -p homelab-<app>-<env> up -d --remove-orphans` in `<home>/apps/<app>/<env>/` ([docker.go](../../internal/adapters/docker/docker.go), [compose.go](../../internal/adapters/docker/compose.go)). Each environment also gets its address (see below).
 7. **Check health.** Every 30 seconds (`HealthEvery`), `CheckHealth` calls `http://127.0.0.1:<host port><health path>` (an app on the host network is called on its own port, see [Hardware](hardware.md)) with a 5 second timeout ([health.go](../../internal/hub/health.go), [httphealth.go](../../internal/adapters/httphealth/httphealth.go)). The result is healthy, degraded or down. A change is written to the activity log.
-8. **Auto-promote.** On the same 30 second round, `AutoPromote` looks at apps on `auto` ([auto.go](../../internal/hub/auto.go)). It promotes only when all of these are true: dev is healthy for `promote_after` (default 30 minutes), the smoke test passed (if the app has `smoke_test`), prod has all its secrets, and the commit is not held.
-9. **Promote.** `promote` in [actions.go](../../internal/hub/actions.go) does this in order:
+8. **Straight to prod.** For an app on `straight-to-prod`, `CheckBuilds` skips dev. It calls `straightToProd` in [auto.go](../../internal/hub/auto.go). When the build has passed for the app's minutes (default 5, 0 to 1440, a Homelab setting kept with the app, not in `homelab.yaml`), Homelab makes a prod version and runs the same promote as below, as `homelab`. Time counts from the build's finish time (`Build.Finished`, from GitHub), so it survives a restart. It waits if the commit is held (the page says so), if a prod secret is missing ("Set X for prod first."), or if the app is busy (next round). Prod's `last_build` is set, so a commit is never sent twice. The 10 minute watch and automatic rollback apply as for any promote.
+9. **Auto-promote.** On the same 30 second round, `AutoPromote` looks at apps on `auto` ([auto.go](../../internal/hub/auto.go)). It promotes only when all of these are true: dev is healthy for `promote_after` (default 30 minutes), the smoke test passed (if the app has `smoke_test`), prod has all its secrets, and the commit is not held.
+10. **Promote.** `promote` in [actions.go](../../internal/hub/actions.go) does this in order:
    - stamps prod's version and prepares the image;
    - checks that the data copy can work, before anything stops;
    - stops prod's app (its extra containers keep running);
@@ -105,7 +106,7 @@ How a build of an app gets to dev and prod, and how it goes back. Back to [the m
 - `GET` and `POST /api/apps/{id}/envs/{env}/rollback`: preview, then roll back an environment.
 - `POST /api/apps/{id}/envs/{env}/restart`: restart an environment with fresh containers (admins only).
 - `GET /api/apps/{id}/envs/{env}/logs`: the container log of an environment.
-- `PUT /api/apps/{id}/promotion`: set `manual`, `auto-dev` or `auto`.
+- `PUT /api/apps/{id}/promotion`: set `manual`, `auto-dev`, `auto` or `straight-to-prod`. Body `{"mode": "...", "minutes": 5}`. `minutes` is optional (0 to 1440); left out keeps the current value; anything else is a 400.
 - `DELETE /api/apps/{id}`: remove the app. Both environments stop and its secrets are deleted. Its data folders are kept.
 - `GET /api/activity`: the activity log. Use `?app=` for one app.
 

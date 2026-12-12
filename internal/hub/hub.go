@@ -88,6 +88,7 @@ type Hub struct {
 	watches   map[string]*watch     // app -> prod being watched after a promote
 	smoked    map[string]string     // app -> dev commit whose smoke test passed
 	autoNote  map[string]autoState  // app -> what auto-promote is doing, for people
+	firstSeen map[string]time.Time  // app+commit -> when Homelab first saw a passing build, for sources that give no finish time
 
 	versionProblem map[string]string    // app -> why versions can't be made now
 	versionTried   map[string]time.Time // app -> when its first release was last tried
@@ -176,6 +177,7 @@ func New(cfg Config, store *state.Store, ad Adapters) *Hub {
 		watches:   map[string]*watch{},
 		smoked:    map[string]string{},
 		autoNote:  map[string]autoState{},
+		firstSeen: map[string]time.Time{},
 
 		versionProblem: map[string]string{},
 		versionTried:   map[string]time.Time{},

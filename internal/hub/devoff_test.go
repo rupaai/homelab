@@ -183,7 +183,7 @@ func TestGetLatestBuildWhileDevIsOffLetsPromoteSendItToProd(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.settle()
-	if _, err := r.hub.SetPromotion(ctx, "movies", core.PromotionManual, owner); err != nil {
+	if _, err := r.hub.SetPromotion(ctx, "movies", core.PromotionManual, nil, owner); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.hub.SetEnvOff(ctx, "movies", core.Dev, true, owner); err != nil {

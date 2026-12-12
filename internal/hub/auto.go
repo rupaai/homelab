@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -18,12 +19,16 @@ type autoState struct {
 }
 
 // SetPromotion changes how an app moves between environments (C5). It's a Homelab
-// setting: a later homelab.yaml doesn't change it back.
-func (h *Hub) SetPromotion(ctx context.Context, appID, mode string, by core.Viewer) (AppView, error) {
+// setting: a later homelab.yaml doesn't change it back. minutes, when given, is how long a
+// new build waits before it goes straight to prod (0 to 1440).
+func (h *Hub) SetPromotion(ctx context.Context, appID, mode string, minutes *int, by core.Viewer) (AppView, error) {
 	switch mode {
-	case core.PromotionManual, core.PromotionAutoDev, core.PromotionAuto:
+	case core.PromotionManual, core.PromotionAutoDev, core.PromotionAuto, core.PromotionStraightToProd:
 	default:
-		return AppView{}, userErr("Promotion must be manual, auto-dev or auto.")
+		return AppView{}, userErr("Promotion must be manual, auto-dev, auto or straight-to-prod.")
+	}
+	if minutes != nil && (*minutes < 0 || *minutes > core.MaxProdWaitMinutes) {
+		return AppView{}, userErr("Minutes before a new build goes live in prod must be from 0 to %d.", core.MaxProdWaitMinutes)
 	}
 	a, err := h.store.App(ctx, appID)
 	if err != nil {
@@ -36,11 +41,16 @@ func (h *Hub) SetPromotion(ctx context.Context, appID, mode string, by core.View
 		h.logEvent(ctx, state.Event{Actor: by.Label(), App: appID, Action: "app.promotion",
 			Detail: fmt.Sprintf("Changed promotion from %s to %s", a.Promotion, mode)})
 	}
-	if mode != core.PromotionAuto {
-		h.mu.Lock()
-		delete(h.autoNote, appID)
-		h.mu.Unlock()
+	if minutes != nil && a.ProdWaitMinutes != *minutes {
+		if err := h.store.SetProdWait(ctx, appID, *minutes); err != nil {
+			return AppView{}, err
+		}
+		h.logEvent(ctx, state.Event{Actor: by.Label(), App: appID, Action: "app.prodwait",
+			Detail: fmt.Sprintf("Changed the wait before a new build goes live in prod from %d to %d minutes", a.ProdWaitMinutes, *minutes)})
 	}
+	h.mu.Lock()
+	delete(h.autoNote, appID) // the next round writes it again
+	h.mu.Unlock()
 	return h.App(ctx, appID)
 }
 
@@ -141,6 +151,106 @@ func (h *Hub) autoPromoteApp(ctx context.Context, a state.App) {
 	default:
 		h.note(a.ID, autoState{State: "blocked", Detail: err.Error()})
 	}
+}
+
+// straightToProd handles one passing build of an app on straight-to-prod: it skips dev,
+// and once the build has been passing for the app's minutes it goes live in prod. Prod's
+// watch and automatic rollback apply as for any promote.
+func (h *Hub) straightToProd(ctx context.Context, a state.App, b core.Build) {
+	prod, err := h.store.Env(ctx, a.ID, core.Prod)
+	if err != nil {
+		return
+	}
+	if prod.LastBuild == b.Commit || (prod.Want != nil && prod.Want.Commit == b.Commit) {
+		label := short(b.Commit)
+		if prod.Want != nil && prod.Want.Commit == b.Commit {
+			label = prod.Want.Label()
+		}
+		h.note(a.ID, autoState{State: "done", Detail: fmt.Sprintf("Prod already runs %s.", label)})
+		return
+	}
+	holds, err := h.store.Holds(ctx, a.ID)
+	if err != nil {
+		return
+	}
+	for _, hd := range holds {
+		if hd.Commit == b.Commit {
+			h.note(a.ID, autoState{State: "held", Detail: fmt.Sprintf("%s won't go to prod by itself: %s", short(b.Commit), hd.Reason)})
+			return
+		}
+	}
+	// The time the build passed. If the source can't say, it is when Homelab first saw it.
+	passed := b.Finished
+	if passed.IsZero() {
+		h.mu.Lock()
+		key := a.ID + "@" + b.Commit
+		if t, ok := h.firstSeen[key]; ok {
+			passed = t
+		} else {
+			passed = h.cfg.Now()
+			h.firstSeen[key] = passed
+		}
+		h.mu.Unlock()
+	}
+	at := passed.Add(time.Duration(a.ProdWaitMinutes) * time.Minute)
+	if h.cfg.Now().Before(at) {
+		h.note(a.ID, autoState{State: "waiting", At: &at,
+			Detail: fmt.Sprintf("%s goes live in prod at %s.", short(b.Commit), at.Local().Format("15:04"))})
+		return
+	}
+	rel, err := h.release(ctx, a, b)
+	if errors.Is(err, core.ErrNotFound) {
+		h.note(a.ID, autoState{State: "waiting", Detail: fmt.Sprintf("Waiting for the image of %s.", short(b.Commit))})
+		return
+	}
+	if err != nil {
+		var ue *UserError
+		if errors.As(err, &ue) {
+			h.logEvent(ctx, state.Event{Actor: core.ActorHomelab, App: a.ID, Env: core.Prod, Action: "build.skipped", Detail: ue.Msg})
+			_ = h.store.SetLastBuild(ctx, a.ID, core.Prod, b.Commit)
+			h.note(a.ID, autoState{State: "blocked", Detail: ue.Msg})
+		} else {
+			h.log.Warn("new build", "app", a.ID, "err", err)
+		}
+		return
+	}
+	if prod.Want != nil && prod.Want.Digest == rel.Digest {
+		_ = h.store.SetLastBuild(ctx, a.ID, core.Prod, b.Commit)
+		h.note(a.ID, autoState{State: "done", Detail: fmt.Sprintf("Prod already runs %s.", prod.Want.Label())})
+		return
+	}
+	m, err := h.parse(rel.Manifest, a.Repo)
+	if err != nil {
+		h.note(a.ID, autoState{State: "blocked", Detail: err.Error()})
+		return
+	}
+	missing, err := h.ad.Secrets.Missing(a.ID, core.Prod, m.Secrets)
+	if err != nil {
+		return
+	}
+	if len(missing) > 0 {
+		h.note(a.ID, autoState{State: "blocked", Detail: fmt.Sprintf("Set %s for prod first.", strings.Join(missing, ", "))})
+		return
+	}
+	lock := h.appLock(a.ID)
+	if !lock.TryLock() {
+		return // someone else is working on the app; next round
+	}
+	h.mu.Lock()
+	busy := h.st(a.ID, core.Prod).busy
+	h.mu.Unlock()
+	if busy != "" {
+		lock.Unlock()
+		return
+	}
+	// Prod gets its own version of the commit (no -dev mark).
+	h.stampVersion(ctx, a, &rel, core.Prod)
+	h.setBusy(a.ID, core.Prod, "Starting "+rel.Label())
+	h.logEvent(ctx, state.Event{Actor: core.ActorHomelab, App: a.ID, Env: core.Prod, Action: "promote.started",
+		Detail: fmt.Sprintf("New build %s went straight to prod (%s)", rel.Label(), firstLine(rel.Message))})
+	_ = h.store.SetLastBuild(ctx, a.ID, core.Prod, b.Commit) // so it isn't deployed twice
+	h.note(a.ID, autoState{State: "done", Detail: fmt.Sprintf("Putting %s on prod.", rel.Label())})
+	h.runPromote(ctx, a, rel, core.ActorHomelab, lock, false)
 }
 
 // smokeTest runs the app's smoke test against dev and records the outcome. It returns

@@ -86,20 +86,45 @@ export function countdown(iso: string | null | undefined, now: number = Date.now
 	return `in ${Math.round(hr / 24)} days`;
 }
 
+/** Minutes a new build waits before it goes straight to prod: the default and the most allowed (one day). */
+export const DEFAULT_PROD_WAIT = 5;
+export const MAX_PROD_WAIT = 1440;
+
+/** "1 minute", "5 minutes", "2 hours" (only whole hours). */
+export function waitText(minutes: number): string {
+	if (minutes >= 60 && minutes % 60 === 0) {
+		const h = minutes / 60;
+		return `${h} ${h === 1 ? 'hour' : 'hours'}`;
+	}
+	return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
+
+/** Reads the minutes box: a whole number from 0 to 1440, or null when it isn't one. */
+export function parseWaitMinutes(text: string | number): number | null {
+	const s = String(text).trim();
+	if (!/^\d+$/.test(s)) return null;
+	const n = Number(s);
+	return n <= MAX_PROD_WAIT ? n : null;
+}
+
 export function promotionLabel(mode: string): string {
 	switch (mode) {
 		case 'manual':
 			return 'Manual';
 		case 'auto':
 			return 'Fully automatic';
+		case 'straight-to-prod':
+			return 'Straight to prod';
 		default:
 			return 'New builds to dev';
 	}
 }
 
 /** One line on what each promotion mode does. */
-export function promotionHelp(mode: string, promoteAfter: string): string {
+export function promotionHelp(mode: string, promoteAfter: string, minutes: number = DEFAULT_PROD_WAIT): string {
 	switch (mode) {
+		case 'straight-to-prod':
+			return `New builds skip dev and go live in prod ${minutes === 0 ? 'right away' : `after ${waitText(minutes)}`}.`;
 		case 'manual':
 			return 'Nothing happens by itself. You choose when a build goes to dev and to prod.';
 		case 'auto':

@@ -15,14 +15,16 @@ import (
 
 // AppView is one app in the builder view.
 type AppView struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	Icon        string     `json:"icon"`
-	Repo        string     `json:"repo"`
-	RepoURL     string     `json:"repoUrl"`
-	Promotion   string     `json:"promotion"`
-	Envs        []EnvView  `json:"envs"` // dev first, then prod
-	LatestBuild *BuildView `json:"latestBuild"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Icon      string `json:"icon"`
+	Repo      string `json:"repo"`
+	RepoURL   string `json:"repoUrl"`
+	Promotion string `json:"promotion"`
+	// ProdWaitMinutes is how long a new build waits before it goes straight to prod.
+	ProdWaitMinutes int        `json:"prodWaitMinutes"`
+	Envs            []EnvView  `json:"envs"` // dev first, then prod
+	LatestBuild     *BuildView `json:"latestBuild"`
 
 	PromoteAfter string             `json:"promoteAfter"` // e.g. "30m"
 	AutoPromote  *autoState         `json:"autoPromote"`  // only for apps on auto
@@ -114,7 +116,7 @@ func (h *Hub) App(ctx context.Context, id string) (AppView, error) {
 }
 
 func (h *Hub) appView(ctx context.Context, a state.App, addrs map[string]core.Address) (AppView, error) {
-	v := AppView{ID: a.ID, Name: a.Name, Repo: a.Repo, RepoURL: h.ad.Source.WebURL(a.Repo, "", ""), Promotion: a.Promotion, Held: []HoldView{}}
+	v := AppView{ID: a.ID, Name: a.Name, Repo: a.Repo, RepoURL: h.ad.Source.WebURL(a.Repo, "", ""), Promotion: a.Promotion, ProdWaitMinutes: a.ProdWaitMinutes, Held: []HoldView{}}
 	v.VersionProblem = h.versionsProblem(a.ID)
 	var declared []string
 	if m, err := h.parse(a.Manifest, a.Repo); err == nil {
@@ -186,11 +188,13 @@ func (h *Hub) appView(ctx context.Context, a state.App, addrs map[string]core.Ad
 		v.Envs = append(v.Envs, ev)
 	}
 	h.mu.Lock()
-	if a.Promotion == core.PromotionAuto {
+	if a.Promotion == core.PromotionAuto || a.Promotion == core.PromotionStraightToProd {
 		if n, ok := h.autoNote[a.ID]; ok {
 			v.AutoPromote = &n
-		} else {
+		} else if a.Promotion == core.PromotionAuto {
 			v.AutoPromote = &autoState{State: "waiting", Detail: "Checking whether dev is ready to promote."}
+		} else {
+			v.AutoPromote = &autoState{State: "waiting", Detail: "Waiting for the next build."}
 		}
 	}
 	if b, ok := h.builds[a.ID]; ok {

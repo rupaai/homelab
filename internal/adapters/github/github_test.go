@@ -154,6 +154,16 @@ func TestLatestBuildStatusAndURLs(t *testing.T) {
 	}
 }
 
+func TestLatestBuildFinishTime(t *testing.T) {
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"workflow_runs":[{"head_sha":"sha1","status":"completed","conclusion":"success","html_url":"u","updated_at":"2026-12-12T19:35:00Z"}]}`)
+	}), "")
+	b, err := c.LatestBuild(context.Background(), "o/r", "main", "")
+	if err != nil || b.Finished.UTC().Format("15:04") != "19:35" {
+		t.Fatalf("build = %+v %v", b, err)
+	}
+}
+
 func TestLatestBuildNoRuns(t *testing.T) {
 	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"total_count":0,"workflow_runs":[]}`)
