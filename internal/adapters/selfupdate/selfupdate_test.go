@@ -386,3 +386,34 @@ func TestStatusAsksGitHubAgainWhenFresh(t *testing.T) {
 		t.Fatal("an answer over 10 minutes old was trusted")
 	}
 }
+
+func TestStatusNamesAVersionThatFailed(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("updates are for Linux")
+	}
+	home := installed(t, "build-1")
+	bin := BinDir(home)
+	if _, err := Install(bin, "build-2", script("build-2")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Switch(bin, "build-2", t0); err != nil {
+		t.Fatal(err)
+	}
+	prog := script("build-2")
+	srv, _ := fakeGitHub(t, "build-2", prog, sha(prog))
+	u := New(Options{Home: home, Version: "build-2", API: srv.URL, Token: func() string { return "tok" }, Now: func() time.Time { return t0 }})
+	if s, _ := u.Status(context.Background(), true); !s.Updating || s.FailedVersion != "" {
+		t.Fatalf("while proving: %+v", s)
+	}
+	// It never stays up: the guard goes back after maxTries and records the failure.
+	for i := 0; i <= maxTries; i++ {
+		if _, err := Guard(bin, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u = New(Options{Home: home, Version: "build-1", API: srv.URL, Token: func() string { return "tok" }, Now: func() time.Time { return t0 }})
+	s, _ := u.Status(context.Background(), true)
+	if s.FailedVersion != "build-2" || s.Updating || !s.Available {
+		t.Fatalf("after going back: %+v", s)
+	}
+}

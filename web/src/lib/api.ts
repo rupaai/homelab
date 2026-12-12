@@ -2,7 +2,7 @@ import { ApiError, NETWORK_MESSAGE, errorMessage, wantsConfirm } from './errors'
 import { SIGN_IN_MESSAGE, sessionLost } from './session';
 import { fixLogPage, logsParams } from './logs';
 import { clearToken, getToken, setToken } from './token';
-import type { Api, AppDatabase, AppView, DbChange, DbInfo, DbResult, DbRows, DbTable, FileFolder, FilePage, FileQuery, StorageDisk, PortRow, StoredFile, UploadResult, FileMeta, BootstrapView, CreatedKey, KeysView, DeviceView, EnvSecrets, Invitation, KeyView, MeView, ResourcesView, PasskeyLink, PersonInput, PersonView, PromotePreview, RemovalStep, RollbackPreview, SettingView, SetupResult, TestVersion, AppSecretsView, SecretVersion, LogPage } from './types';
+import type { Api, AppDatabase, AppView, DbChange, DbInfo, DbResult, DbRows, DbTable, FileFolder, FilePage, FileQuery, StorageDisk, PortRow, StoredFile, UploadResult, FileMeta, BootstrapView, CreatedKey, KeysView, DeviceView, EnvSecrets, Invitation, KeyView, MeView, ResourcesView, PasskeyLink, PersonInput, PersonView, PromotePreview, RemovalStep, RollbackPreview, SettingView, SetupResult, TestVersion, UpdateSettings, AppSecretsView, SecretVersion, LogPage } from './types';
 
 /** Mock mode: `?mock` in the URL or VITE_MOCK=1 gives fake data, no server needed. Dev builds only, so the mock data is dropped from the real companion. */
 export const useMock: boolean =
@@ -150,6 +150,7 @@ const realApi: Api = {
 		return { ...d, problems: list(d.problems), system: d.system ? { ...d.system, disks: list(d.system.disks) } : undefined };
 	},
 	updateHomelab: async () => (await request<{ version: string }>('POST', '/api/device/update')).version,
+	setUpdateSettings: (auto, minutes) => request<UpdateSettings>('PUT', '/api/device/update-settings', { auto, minutes }),
 	restartHomelab: () => request('POST', '/api/device/restart'),
 	testVersions: async () => list(await request<TestVersion[]>('GET', '/api/device/tests')),
 	tryTestVersion: (version) => request<TestVersion>('POST', '/api/device/test', { version }),

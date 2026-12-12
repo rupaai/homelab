@@ -129,3 +129,23 @@ func TestEnvOffDefaultsToOnAndSurvivesReopen(t *testing.T) {
 		t.Fatalf("dev off=%v prod off=%v", dev.Off, prod.Off)
 	}
 }
+
+func TestSettings(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "homelab.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, ok, err := s.Setting(ctx, "a"); ok || err != nil {
+		t.Fatalf("unset = %v, %v", ok, err)
+	}
+	for _, v := range []string{"1", "2"} {
+		if err := s.SetSetting(ctx, "a", v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, ok, err := s.Setting(ctx, "a"); v != "2" || !ok || err != nil {
+		t.Fatalf("a = %q, %v, %v", v, ok, err)
+	}
+}

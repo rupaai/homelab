@@ -15,12 +15,17 @@
 	let tests = $state<TestVersion[] | null>(null);
 	let testsError = $state('');
 	let loadingTests = $state(false);
+	let autoOn = $state(false);
+	let everyMinutes = $state('10');
+	let savingAuto = $state(false);
+	let autoMsg = $state('');
 
 	async function load(check = false) {
 		busy = true;
 		try {
 			const [r, d] = await Promise.all([api.resources(), api.device(check)]);
 			view = r; device = d; error = '';
+			if (d.updateSettings) { autoOn = d.updateSettings.auto; everyMinutes = String(d.updateSettings.minutes); }
 		}
 		catch (e) { error = messageOf(e); }
 		finally { busy = false; }
@@ -35,6 +40,18 @@
 			updateMsg = `Updating to ${v}. Homelab is restarting; this page comes back in about a minute.`;
 			setTimeout(() => { updating = false; load(); }, 60_000);
 		} catch (e) { updateMsg = messageOf(e); updating = false; }
+	}
+
+	async function saveAuto() {
+		const minutes = Number(everyMinutes);
+		if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) { autoMsg = 'Check every 1 to 1440 minutes.'; return; }
+		savingAuto = true; autoMsg = '';
+		try {
+			const s = await api.setUpdateSettings(autoOn, minutes);
+			autoOn = s.auto; everyMinutes = String(s.minutes);
+			autoMsg = 'Saved.';
+		} catch (e) { autoMsg = messageOf(e); }
+		finally { savingAuto = false; }
 	}
 
 	async function restartHomelab() {
@@ -166,6 +183,15 @@
 							</div>
 						{/if}
 					{:else if u.managed && !u.testing}<p class="muted">Homelab is up to date.</p>{/if}
+					{#if u.managed && device.updateSettings}
+						<div class="auto">
+							<label class="check"><input type="checkbox" bind:checked={autoOn} onchange={saveAuto} disabled={savingAuto} /> Update by itself</label>
+							<label class="every">Check every <input type="number" min="1" max="1440" step="1" inputmode="numeric" bind:value={everyMinutes} onchange={saveAuto} disabled={savingAuto} aria-label="Minutes between checks" /> minutes</label>
+							<p class="muted">Homelab looks for a new version this often. When this is on, it installs the new version on its own. If the new version doesn't stay up, Homelab goes back.</p>
+							{#if device.updateSettings.note}<p class="muted">{device.updateSettings.note}</p>{/if}
+							{#if autoMsg}<p class="muted" role="status">{autoMsg}</p>{/if}
+						</div>
+					{/if}
 					{#if device.canRestart}
 						<button class="btn" type="button" disabled={updating} onclick={restartHomelab}>Restart Homelab</button>
 					{/if}
@@ -227,6 +253,10 @@
 	.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem; }
 	.notes h3 { margin: 0.75rem 0 0.25rem; font-size: 1rem; }
 	.notes ul { margin: 0; padding-left: 1.25rem; }
+	.auto { margin: 0.9rem 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; }
+	.auto p { flex-basis: 100%; margin: 0; }
+	.auto .check, .auto .every { display: inline-flex; align-items: center; gap: 0.4rem; }
+	.auto input[type='number'] { width: 5rem; }
 	.tests { margin-top: 1rem; }
 	.tests summary { cursor: pointer; font-weight: 600; }
 	.tests ul { list-style: none; padding: 0; margin: 0.5rem 0 0; }

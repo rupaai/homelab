@@ -341,6 +341,14 @@ describe('restart API', () => {
 		expect(fetch).toHaveBeenCalledWith('/api/apps/movie%20night/envs/dev/restart', post);
 	});
 
+	it('saves how Homelab updates itself', async () => {
+		const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ auto: true, minutes: 30 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		vi.stubGlobal('fetch', fetch);
+		const s = await api.setUpdateSettings(true, 30);
+		expect(s).toEqual({ auto: true, minutes: 30 });
+		expect(fetch).toHaveBeenCalledWith('/api/device/update-settings', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ auto: true, minutes: 30 }), headers: expect.objectContaining({ 'X-Homelab-Request': '1' }) }));
+	});
+
 	it('posts a Homelab restart', async () => {
 		const fetch = vi.fn().mockResolvedValue(accepted());
 		vi.stubGlobal('fetch', fetch);
