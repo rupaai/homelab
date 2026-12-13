@@ -16,11 +16,20 @@ const (
 )
 
 // Promotion modes (C5): manual (people deploy and promote), auto-dev (new builds go to dev
-// by themselves) and auto (dev is also promoted once it has been healthy for a while).
+// by themselves), auto (dev is also promoted once it has been healthy for a while) and
+// straight-to-prod (new builds skip dev and go live in prod after a wait in minutes).
 const (
-	PromotionManual  = "manual"
-	PromotionAutoDev = "auto-dev"
-	PromotionAuto    = "auto"
+	PromotionManual         = "manual"
+	PromotionAutoDev        = "auto-dev"
+	PromotionAuto           = "auto"
+	PromotionStraightToProd = "straight-to-prod"
+)
+
+// How many minutes a new build waits before it goes straight to prod: the default and
+// the most a person can choose (one day).
+const (
+	DefaultProdWaitMinutes = 5
+	MaxProdWaitMinutes     = 1440
 )
 
 // Commit is one commit in an app's repo.
@@ -44,6 +53,8 @@ type Build struct {
 	Commit string `json:"commit"`
 	Status string `json:"status"`
 	URL    string `json:"url"` // link to the build's logs
+	// Finished is when the build ended. Zero when the source can't say.
+	Finished time.Time `json:"finished,omitempty"`
 }
 
 // RegistryAuth is a username and password (or token) for an image registry.

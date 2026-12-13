@@ -149,10 +149,10 @@ func TestPromotionModeIsASetting(t *testing.T) {
 	if _, err := r.hub.AddApp(ctx, repo, "", owner); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.hub.SetPromotion(ctx, "movies", "sometimes", owner); err == nil {
+	if _, err := r.hub.SetPromotion(ctx, "movies", "sometimes", nil, owner); err == nil {
 		t.Fatal("bad mode accepted")
 	}
-	v, err := r.hub.SetPromotion(ctx, "movies", core.PromotionManual, owner)
+	v, err := r.hub.SetPromotion(ctx, "movies", core.PromotionManual, nil, owner)
 	if err != nil || v.Promotion != core.PromotionManual || v.AutoPromote != nil {
 		t.Fatalf("set = %+v %v", v, err)
 	}

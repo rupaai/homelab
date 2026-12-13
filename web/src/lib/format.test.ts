@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appAddress, appInitial, bytes, changesSummary, countdown, promotionHelp, deployedLabel, healthLabel, healthSentence, isProblemAction, noteLines, noteSections, promoteTitle, relativeTime, releaseName, uptime } from './format';
+import { parseWaitMinutes, promotionLabel, waitText, appAddress, appInitial, bytes, changesSummary, countdown, promotionHelp, deployedLabel, healthLabel, healthSentence, isProblemAction, noteLines, noteSections, promoteTitle, relativeTime, releaseName, uptime } from './format';
 
 const now = Date.parse('2026-10-14T12:00:00Z');
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -70,6 +70,29 @@ describe('countdown', () => {
 
 describe('promotionHelp', () => {
 	it('names the delay for auto', () => expect(promotionHelp('auto', '30m')).toContain('healthy for 30m'));
+});
+
+describe('straight to prod', () => {
+	it('has a label and a help line with the wait', () => {
+		expect(promotionLabel('straight-to-prod')).toBe('Straight to prod');
+		expect(promotionHelp('straight-to-prod', '30m', 5)).toContain('after 5 minutes');
+		expect(promotionHelp('straight-to-prod', '30m', 0)).toContain('right away');
+		expect(promotionHelp('straight-to-prod', '30m', 120)).toContain('after 2 hours');
+	});
+	it('says the wait in plain words', () => {
+		expect(waitText(1)).toBe('1 minute');
+		expect(waitText(90)).toBe('90 minutes');
+		expect(waitText(60)).toBe('1 hour');
+	});
+	it('reads the minutes box', () => {
+		expect(parseWaitMinutes('0')).toBe(0);
+		expect(parseWaitMinutes(' 15 ')).toBe(15);
+		expect(parseWaitMinutes('1440')).toBe(1440);
+		expect(parseWaitMinutes('1441')).toBeNull();
+		expect(parseWaitMinutes('-1')).toBeNull();
+		expect(parseWaitMinutes('2.5')).toBeNull();
+		expect(parseWaitMinutes('')).toBeNull();
+	});
 });
 
 describe('bytes', () => {

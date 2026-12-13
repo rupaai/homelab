@@ -17,14 +17,16 @@ import (
 
 // App is one registered app.
 type App struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Repo      string    `json:"repo"`      // e.g. rupaai/smart-recommender-player
-	Manifest  []byte    `json:"-"`         // latest homelab.yaml seen on the build branch
-	Promotion string    `json:"promotion"` // manual | auto-dev | auto
-	Slot      int       `json:"slot"`      // picks the app's local ports; never reused
-	AddedBy   string    `json:"addedBy"`
-	AddedAt   time.Time `json:"addedAt"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Repo      string `json:"repo"`      // e.g. rupaai/smart-recommender-player
+	Manifest  []byte `json:"-"`         // latest homelab.yaml seen on the build branch
+	Promotion string `json:"promotion"` // manual | auto-dev | auto | straight-to-prod
+	// ProdWaitMinutes is how long a new build waits before it goes straight to prod.
+	ProdWaitMinutes int       `json:"prodWaitMinutes"`
+	Slot            int       `json:"slot"` // picks the app's local ports; never reused
+	AddedBy         string    `json:"addedBy"`
+	AddedAt         time.Time `json:"addedAt"`
 }
 
 // Env is the desired state of one app environment.
@@ -160,6 +162,8 @@ var migrations = []string{
 	`ALTER TABLE envs ADD COLUMN off INTEGER NOT NULL DEFAULT 0;`,
 	// Homelab-wide settings, one text value per key (for example how Homelab updates itself).
 	`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+	// Minutes a new build waits before it goes straight to prod (promotion straight-to-prod).
+	`ALTER TABLE apps ADD COLUMN prod_wait_minutes INTEGER NOT NULL DEFAULT 5;`,
 }
 
 func (s *Store) migrate() error {
@@ -248,6 +252,19 @@ func (s *Store) UpdateApp(ctx context.Context, id, name string, manifest []byte)
 	return err
 }
 
+// SetProdWait changes the minutes a new build waits before it goes straight to prod.
+// Like the promotion mode, it is a Homelab setting that a new manifest doesn't change.
+func (s *Store) SetProdWait(ctx context.Context, id string, minutes int) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE apps SET prod_wait_minutes = ? WHERE id = ?`, minutes, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return core.ErrNotFound
+	}
+	return nil
+}
+
 // SetPromotion changes an app's promotion mode.
 func (s *Store) SetPromotion(ctx context.Context, id, mode string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE apps SET promotion = ? WHERE id = ?`, mode, id)
@@ -316,7 +333,7 @@ func (s *Store) Holds(ctx context.Context, app string) ([]Hold, error) {
 
 // Apps lists every app, oldest first.
 func (s *Store) Apps(ctx context.Context) ([]App, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, repo, manifest, promotion, slot, added_by, added_at FROM apps ORDER BY slot`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, repo, manifest, promotion, slot, added_by, added_at, prod_wait_minutes FROM apps ORDER BY slot`)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +342,7 @@ func (s *Store) Apps(ctx context.Context) ([]App, error) {
 	for rows.Next() {
 		var a App
 		var at int64
-		if err := rows.Scan(&a.ID, &a.Name, &a.Repo, &a.Manifest, &a.Promotion, &a.Slot, &a.AddedBy, &at); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Repo, &a.Manifest, &a.Promotion, &a.Slot, &a.AddedBy, &at, &a.ProdWaitMinutes); err != nil {
 			return nil, err
 		}
 		a.AddedAt = time.UnixMilli(at)

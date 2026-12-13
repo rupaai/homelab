@@ -61,6 +61,7 @@ const apps: AppView[] = [
 		repoUrl: 'https://github.com/rupaai/movie-night',
 		promotion: 'auto',
 		promoteAfter: '30m',
+		prodWaitMinutes: 5,
 		autoPromote: { state: 'waiting', at: new Date(Date.now() + 12 * 60_000).toISOString(), detail: 'Promotes 9f3c2ab in 12 min if dev stays healthy' },
 		held: [{ commit: 'bad1dea'.padEnd(40, '0'), short: 'bad1dea', reason: 'Its smoke test failed', at: ago(60 * 7) }],
 		mirror: { path: '/home/rupaai/.homelab/mirrors/movie-night.git', lastSync: ago(4) },
@@ -79,6 +80,7 @@ const apps: AppView[] = [
 		repoUrl: 'https://github.com/rupaai/recipe-box',
 		promotion: 'manual',
 		promoteAfter: '30m',
+		prodWaitMinutes: 5,
 		autoPromote: null,
 		held: [],
 		mirror: { path: '/home/rupaai/.homelab/mirrors/recipe-box.git', lastSync: ago(60 * 3), error: "The last copy didn't work: GitHub said no" },
@@ -97,6 +99,7 @@ const apps: AppView[] = [
 		repoUrl: 'https://github.com/rupaai/garden-log',
 		promotion: 'auto-dev',
 		promoteAfter: '1h',
+		prodWaitMinutes: 5,
 		autoPromote: null,
 		held: [],
 		mirror: null,
@@ -491,10 +494,12 @@ export const mockApi: Api = {
 		}
 		return delay(`Showing ${id} ${e}\n` + out.join('\n'));
 	},
-	async setPromotion(id, mode) {
+	async setPromotion(id, mode, minutes) {
 		const a = find(id);
 		a.promotion = mode;
-		if (mode !== 'auto') a.autoPromote = null;
+		if (minutes !== undefined) a.prodWaitMinutes = minutes;
+		if (mode === 'straight-to-prod') a.autoPromote = { state: 'waiting', at: new Date(Date.now() + a.prodWaitMinutes * 60_000).toISOString(), detail: 'The next build goes live in prod after the wait.' };
+		else if (mode !== 'auto') a.autoPromote = null;
 		else if (!a.autoPromote) a.autoPromote = { state: 'waiting', at: new Date(Date.now() + 30 * 60_000).toISOString(), detail: 'Promotes when dev has stayed healthy' };
 		log('rupaai', id, 'prod', 'promotion.changed', `Promotion is now ${mode}`);
 		return delay(structuredClone(a));

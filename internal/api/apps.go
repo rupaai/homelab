@@ -261,12 +261,13 @@ func (s *server) importDB(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) setPromotion(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Mode string `json:"mode"`
+		Mode    string `json:"mode"`
+		Minutes *int   `json:"minutes"` // straight-to-prod: minutes before a new build goes live; left out keeps it
 	}
 	if !decode(w, r, &in, true) {
 		return
 	}
-	v, err := s.hub.SetPromotion(actionCtx(r), r.PathValue("id"), in.Mode, viewer(r))
+	v, err := s.hub.SetPromotion(actionCtx(r), r.PathValue("id"), in.Mode, in.Minutes, viewer(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return

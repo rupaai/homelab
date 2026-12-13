@@ -58,7 +58,7 @@ export interface EnvView {
 	missingSecrets: string[];
 }
 
-export type PromotionMode = 'manual' | 'auto-dev' | 'auto';
+export type PromotionMode = 'manual' | 'auto-dev' | 'auto' | 'straight-to-prod';
 
 export interface AutoPromote {
 	state: 'waiting' | 'smoke-testing' | 'held' | 'blocked' | 'done' | string;
@@ -134,6 +134,8 @@ export interface AppView {
 	repoUrl: string;
 	promotion: PromotionMode | string;
 	promoteAfter: string;
+	/** Minutes a new build waits before it goes straight to prod (0 to 1440). */
+	prodWaitMinutes: number;
 	autoPromote: AutoPromote | null;
 	held: HeldCommit[];
 	mirror: MirrorStatus | null;
@@ -273,7 +275,7 @@ export interface Api {
 	setOff(appId: string, env: EnvName, off: boolean): Promise<void>;
 	logs(appId: string, env: EnvName, lines: number): Promise<string>;
 	activity(q?: ActivityQuery): Promise<ActivityEvent[]>;
-	setPromotion(appId: string, mode: PromotionMode): Promise<AppView>;
+	setPromotion(appId: string, mode: PromotionMode, minutes?: number): Promise<AppView>;
 	removeApp(appId: string): Promise<void>;
 	appSecrets(appId: string): Promise<AppSecretsView>;
 	revealSecret(appId: string, env: EnvName, name: string): Promise<string>;
