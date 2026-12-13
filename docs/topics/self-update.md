@@ -9,7 +9,8 @@ How Homelab on the device installs a newer version of itself, tries test version
 - A new version has two minutes to prove it is running. If it does not stay up after three starts, Homelab goes back to the version before it, on its own.
 - `homelab-services` is installed next to `homelabd` at the same version, and the two are updated together.
 - An admin can restart Homelab from Resources ("Restart Homelab"). It stops and systemd starts it again on the same version. The button shows only where systemd runs Homelab, so not on a Mac.
-- Homelab checks GitHub for a newer version when the Resources screen asks, at most once every 10 minutes. Refresh asks at once.
+- Homelab checks GitHub for a newer version on its own every N minutes (default 10, from 1 to 1440). The Resources screen reuses an answer under 10 minutes old. Refresh asks at once.
+- "Update by itself" (off by default) lets Homelab install a newer version without anyone pressing Update. It uses the same install and the same switch-back as the button.
 
 ## How it works
 
@@ -25,6 +26,7 @@ How Homelab on the device installs a newer version of itself, tries test version
 10. **Keep or go back.** `POST /api/device/test/keep` removes the saved copy, so the test data stays. `POST /api/device/test/back` points `homelabd` at the version from before the test. The old data comes back when that version starts (`FinishTest`, called from `run.go` at start).
 11. **Apps are not touched.** Apps and Pocket ID keep their own data. A test does not copy or change it (`dataFiles` in `test.go`).
 12. **Restart.** `POST /api/device/restart` runs `RestartHomelab` ([device.go](../../internal/hub/device.go)). It refuses while an app action runs (`refuseIfBusy`), and when systemd does not run Homelab. It logs `homelab.restart`. `Restart` ([selfupdate.go](../../internal/adapters/selfupdate/selfupdate.go)) stops Homelab one second later, so the request can still get its answer. The shutdown waits for running actions, as in step 6. The unit has `Restart=always`, so systemd starts Homelab again on the same version.
+13. **Update by itself.** Two settings live in the `settings` table of Homelab's state (`Setting`, `SetSetting` in [store.go](../../internal/state/store.go)): `selfupdate.auto` and `selfupdate.minutes`. `GET` and `PUT /api/device/update-settings` read and change them (admins only; minutes must be 1 to 1440). `updateLoop` in [selfupdate.go](../../internal/hub/selfupdate.go) runs `CheckSelfUpdate` every chosen minute. It reads the minutes again after each round, and a change wakes the loop at once. Each round asks GitHub now (`Status` with fresh), so the 10 minute cache never slows it down. If "Update by itself" is on and a newer version exists, it calls `Apply`. It logs "Homelab updated itself to ..." with actor homelab. A failing install is tried again only in the next round.
 
 ## Deep dive
 
@@ -105,13 +107,15 @@ How Homelab on the device installs a newer version of itself, tries test version
 - **Private repos.** The GitHub token (`GITHUB_TOKEN`, a platform setting) is used for the download, if the repo is private (`Token` in `run.go`).
 - **Not on a Mac or without systemd.** `Managed` is false, and the Resources screen says so.
 - **Restart needs systemd.** Without it nothing would start Homelab again, so the restart is refused. `UnderSystemd` checks the `INVOCATION_ID` that systemd sets. The button is hidden when the device view's `canRestart` is false.
+- **Auto-update skips.** It does nothing while a test version runs, while an update is being installed or proven (`Updating` in the status), while an app action runs, or for a version that already failed (`FailedVersion`, read from `update-result.json`) until a newer one is out. The reason shows as the note under the switch.
 - **Restart busy.** A restart is refused while an app action runs (`refuseIfBusy`, `device.go`).
 
 **To change it**
 
 - To change how long a new version must run, edit `ProveAfter` in [layout.go](../../internal/adapters/selfupdate/layout.go). Then run the selfupdate tests.
 - To change the tries before going back, edit `maxTries` in [layout.go](../../internal/adapters/selfupdate/layout.go).
-- To change how often GitHub is asked, edit `checkEvery` in [selfupdate.go](../../internal/adapters/selfupdate/selfupdate.go).
+- To change the default minutes or the allowed range, edit `DefaultUpdateMinutes`, `MinUpdateMinutes` and `MaxUpdateMinutes` in [selfupdate.go](../../internal/hub/selfupdate.go). The tests are in [selfupdate_test.go](../../internal/hub/selfupdate_test.go).
+- To change how long the Resources screen trusts an answer, edit `checkEvery` in [selfupdate.go](../../internal/adapters/selfupdate/selfupdate.go).
 - To change which data a test saves, edit `dataFiles` in [test.go](../../internal/adapters/selfupdate/test.go). Check the list still covers Homelab's own databases.
 - To change the unit file, edit `homelabUnit` in [setup.go](../../cmd/homelabd/setup.go). Then run the setup tests.
 - To change how the restart is done, edit `Restart` in [selfupdate.go](../../internal/adapters/selfupdate/selfupdate.go) (the one-second delay) or `RestartHomelab` in [device.go](../../internal/hub/device.go). Keep `Restart=always` in the unit, or the restart would leave Homelab stopped.

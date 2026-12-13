@@ -158,6 +158,8 @@ var migrations = []string{
 	`CREATE TABLE person_passwords (person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, hash TEXT NOT NULL);`,
 	// An environment can be turned off (dev), to save memory. Everything stays; nothing runs.
 	`ALTER TABLE envs ADD COLUMN off INTEGER NOT NULL DEFAULT 0;`,
+	// Homelab-wide settings, one text value per key (for example how Homelab updates itself).
+	`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 }
 
 func (s *Store) migrate() error {
@@ -454,6 +456,21 @@ func (s *Store) SetOff(ctx context.Context, app, env string, off bool) (bool, er
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// Setting reads a Homelab-wide setting. ok is false when it was never set.
+func (s *Store) Setting(ctx context.Context, key string) (value string, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return value, err == nil, err
+}
+
+// SetSetting saves a Homelab-wide setting.
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
 }
 
 // History lists an environment's deployments, newest first.

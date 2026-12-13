@@ -12,9 +12,11 @@ import (
 
 // DeviceView is the device card: the device itself and Homelab's own version (milestone 6).
 type DeviceView struct {
-	System   *core.SystemInfo   `json:"system,omitempty"`
-	Update   *core.UpdateStatus `json:"update,omitempty"`
-	Problems []string           `json:"problems,omitempty"`
+	System *core.SystemInfo   `json:"system,omitempty"`
+	Update *core.UpdateStatus `json:"update,omitempty"`
+	// UpdateSettings is how Homelab updates itself (on/off and how often it checks).
+	UpdateSettings *UpdateSettings `json:"updateSettings,omitempty"`
+	Problems       []string        `json:"problems,omitempty"`
 	// CanRestart is set when something (systemd) starts Homelab again after it stops.
 	CanRestart bool `json:"canRestart"`
 }
@@ -34,6 +36,9 @@ func (h *Hub) Device(ctx context.Context, fresh bool) (DeviceView, error) {
 		if u, err := h.ad.Updater.Status(ctx, fresh); err == nil {
 			v.Update = &u
 			v.CanRestart = h.ad.Updater.CanRestart()
+			if us, err := h.UpdateSettings(ctx); err == nil {
+				v.UpdateSettings = &us
+			}
 		} else {
 			v.Problems = append(v.Problems, "Couldn't check Homelab's version: "+err.Error())
 		}

@@ -126,6 +126,9 @@ func (u *Updater) Status(ctx context.Context, fresh bool) (core.UpdateStatus, er
 	bin := BinDir(u.o.Home)
 	if r, ok := LastResult(bin); ok {
 		s.LastResult = r.Message()
+		if !r.OK && r.Note == "" {
+			s.FailedVersion = r.To
+		}
 	}
 	if !s.Managed {
 		s.Note = "This Homelab wasn't installed with `homelabd setup`, so it doesn't update itself. Update it with `git pull && make build`."
@@ -133,7 +136,13 @@ func (u *Updater) Status(ctx context.Context, fresh bool) (core.UpdateStatus, er
 	}
 	if Pending(bin) {
 		s.Note = "Homelab is checking that the new version stays up."
+		s.Updating = true
 	}
+	u.mu.Lock()
+	if u.applying {
+		s.Updating = true
+	}
+	u.mu.Unlock()
 	if t, ok := ReadTest(bin); ok {
 		s.Testing = &core.TestRun{TestVersion: core.TestVersion{Version: t.Version, PR: t.PR, Title: t.Title}, From: t.From, At: t.At}
 	}

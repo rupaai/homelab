@@ -187,6 +187,8 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /api/device", s.device)
 	mux.HandleFunc("POST /api/device/update", s.updateHomelab)
 	mux.HandleFunc("POST /api/device/restart", s.restartHomelab)
+	mux.HandleFunc("GET /api/device/update-settings", s.updateSettings)
+	mux.HandleFunc("PUT /api/device/update-settings", s.setUpdateSettings)
 	mux.HandleFunc("GET /api/storage", s.storage)
 	mux.HandleFunc("GET /api/network", s.network)
 	mux.HandleFunc("GET /api/keys", s.listKeys)

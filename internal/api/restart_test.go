@@ -124,3 +124,41 @@ func TestEnvOffRoutes(t *testing.T) {
 		t.Fatal("dev is still off")
 	}
 }
+
+func TestUpdateSettingsRoute(t *testing.T) {
+	up := &fake.Updater{State: core.UpdateStatus{Managed: true, Current: "build-1"}}
+	r := newRigWith(t, func(ad *hub.Adapters) { ad.Updater = up })
+	if err := r.store.SavePerson(context.Background(), core.Person{ID: "m", Name: "M", Status: "signed_in", Roles: []string{"member"}}); err != nil {
+		t.Fatal(err)
+	}
+	h := r.handler()
+	m := &core.Viewer{Local: true, PersonID: "m"}
+	put := func(body string, v *core.Viewer, hdr ...string) int {
+		return do(h, "PUT", "/api/device/update-settings", body, v, hdr...).Code
+	}
+	json := []string{"X-Homelab-Request", "1", "Content-Type", "application/json"}
+	if rec := do(h, "GET", "/api/device/update-settings", "", m); rec.Code != 403 {
+		t.Fatalf("member read = %d", rec.Code)
+	}
+	if c := put(`{"auto":true,"minutes":5}`, m, json...); c != 403 {
+		t.Fatalf("member change = %d", c)
+	}
+	if c := put(`{"auto":true,"minutes":5}`, &local); c != 403 {
+		t.Fatalf("change without the header = %d", c)
+	}
+	rec := do(h, "GET", "/api/device/update-settings", "", &local)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"auto":false`) || !strings.Contains(rec.Body.String(), `"minutes":10`) {
+		t.Fatalf("defaults = %d %s", rec.Code, rec.Body)
+	}
+	rec = do(h, "PUT", "/api/device/update-settings", `{"auto":true,"minutes":0}`, &local, json...)
+	if rec.Code == 200 || rec.Code >= 500 || !strings.Contains(rec.Body.String(), "1 to 1440") {
+		t.Fatalf("bad minutes = %d %s", rec.Code, rec.Body)
+	}
+	rec = do(h, "PUT", "/api/device/update-settings", `{"auto":true,"minutes":30}`, &local, json...)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"minutes":30`) {
+		t.Fatalf("change = %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "GET", "/api/device", "", &local); !strings.Contains(rec.Body.String(), `"updateSettings":{"auto":true,"minutes":30`) {
+		t.Fatalf("device = %s", rec.Body)
+	}
+}
