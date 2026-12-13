@@ -91,29 +91,47 @@ func (s *System) Info(context.Context) (core.SystemInfo, error) { return s.Repor
 
 // Updater pretends to update Homelab.
 type Updater struct {
-	mu       sync.Mutex
-	State    core.UpdateStatus
-	Applied  int
+	mu      sync.Mutex
+	State   core.UpdateStatus
+	Applied int
+	// Checks counts Status calls; FreshChecks counts those that asked GitHub now.
+	Checks, FreshChecks int
+	// ApplyErr, when set, is what Apply fails with.
+	ApplyErr error
 	TestList []core.TestVersion
 	// Restartable is what CanRestart says; Restarted counts the Restart calls.
 	Restartable bool
 	Restarted   int
 }
 
-func (u *Updater) Status(context.Context, bool) (core.UpdateStatus, error) {
+func (u *Updater) Status(_ context.Context, fresh bool) (core.UpdateStatus, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	u.Checks++
+	if fresh {
+		u.FreshChecks++
+	}
 	return u.State, nil
 }
 
 func (u *Updater) Apply(context.Context) (string, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if u.ApplyErr != nil {
+		return "", u.ApplyErr
+	}
 	if !u.State.Available {
 		return "", errors.New("already on the newest version")
 	}
 	u.Applied++
 	return u.State.Latest, nil
+}
+
+// Counts says how many times Status was called, and how many of those asked GitHub now.
+func (u *Updater) Counts() (checks, fresh int) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.Checks, u.FreshChecks
 }
 
 // CanRestart is set by the test through Restartable.

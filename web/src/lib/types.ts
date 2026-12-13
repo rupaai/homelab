@@ -254,6 +254,8 @@ export interface Api {
 	/** check: ask GitHub for the newest Homelab now (the Refresh button). */
 	device(check?: boolean): Promise<DeviceView>;
 	updateHomelab(): Promise<string>;
+	/** Change how Homelab updates itself. Admins only. */
+	setUpdateSettings(auto: boolean, minutes: number): Promise<UpdateSettings>;
 	/** Restart Homelab on the same version. Only when device().canRestart. */
 	restartHomelab(): Promise<void>;
 	testVersions(): Promise<TestVersion[]>;
@@ -402,12 +404,14 @@ export interface SystemInfo {
 	updatesPending: number; securityPending: number; reportedAt?: string;
 }
 export interface UpdateChanges { breaking: number; new: number; fixes: number; notes?: string; }
-export interface UpdateStatus { managed: boolean; current: string; latest?: string; available: boolean; checkedAt?: string; changes?: UpdateChanges; lastResult?: string; note?: string; testing?: TestRun; }
+export interface UpdateStatus { managed: boolean; current: string; latest?: string; available: boolean; checkedAt?: string; changes?: UpdateChanges; lastResult?: string; note?: string; testing?: TestRun; /** the version that last failed to stay up; Homelab won't install it by itself again */ failedVersion?: string; updating?: boolean; }
 /** A build of an open Homelab pull request. */
 export interface TestVersion { version: string; pr: number; title: string; }
 export interface TestRun extends TestVersion { from: string; at: string; }
 /** canRestart: something (systemd) starts Homelab again after it stops. */
-export interface DeviceView { system?: SystemInfo; update?: UpdateStatus; problems?: string[]; canRestart?: boolean; }
+/** How Homelab updates itself: auto installs a newer version on its own, every `minutes` (1 to 1440). note says why the last check didn't install. */
+export interface UpdateSettings { auto: boolean; minutes: number; note?: string; }
+export interface DeviceView { system?: SystemInfo; update?: UpdateStatus; updateSettings?: UpdateSettings; problems?: string[]; canRestart?: boolean; }
 
 export type LogLevel = 'unknown' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type LogCounts = Record<LogLevel, number>;

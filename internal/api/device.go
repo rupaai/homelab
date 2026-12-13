@@ -160,3 +160,28 @@ func (s *server) endTest(keep bool) http.HandlerFunc {
 		writeJSON(w, http.StatusAccepted, map[string]string{"version": version})
 	}
 }
+
+func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
+	v, err := s.hub.UpdateSettings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) setUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Auto    bool `json:"auto"`
+		Minutes int  `json:"minutes"`
+	}
+	if !decode(w, r, &in, true) {
+		return
+	}
+	v, err := s.hub.SetUpdateSettings(r.Context(), in.Auto, in.Minutes, viewer(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}

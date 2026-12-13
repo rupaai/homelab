@@ -345,6 +345,11 @@ type UpdateStatus struct {
 	// didn't start, so Homelab went back to v0.20.0".
 	LastResult string `json:"lastResult,omitempty"`
 	Note       string `json:"note,omitempty"`
+	// FailedVersion is the version the last update tried that didn't stay up, so Homelab
+	// went back. Homelab doesn't install that same version by itself again.
+	FailedVersion string `json:"failedVersion,omitempty"`
+	// Updating is set while an update is being installed or hasn't proven itself yet.
+	Updating bool `json:"updating,omitempty"`
 	// Testing is set while a test version (a pull request's build) runs.
 	Testing *TestRun `json:"testing,omitempty"`
 }

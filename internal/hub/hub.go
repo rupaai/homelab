@@ -32,6 +32,7 @@ type Config struct {
 	KeepBackups    int               // data copies kept per environment; default 5
 	ImageHost      string            // registry for images a manifest doesn't name; default ghcr.io
 	WatchFor       time.Duration     // how long prod is watched after a promote (C7); default 10m
+	UpdateUnit     time.Duration     // one minute of the self-update setting; default 1m (tests shorten it)
 	MirrorEvery    time.Duration     // how often repos are mirrored (G2); default 10m
 	SmokeTimeout   time.Duration     // longest a smoke test may run; default 5m
 	Identity       *identity.Signer  // signs the identity headers apps get (A2); nil sends none
@@ -96,6 +97,8 @@ type Hub struct {
 
 	diskCheckedAt time.Time // when the disk was last checked for the full-disk alert
 	kick          chan struct{}
+	updateKick    chan struct{} // the self-update settings changed
+	updateNote    updateNote
 
 	keyMu      sync.Mutex
 	keyTouched map[string]time.Time // key id -> last "last used" written
@@ -183,6 +186,7 @@ func New(cfg Config, store *state.Store, ad Adapters) *Hub {
 		versionTried:   map[string]time.Time{},
 		versionDone:    map[string]bool{},
 		kick:           make(chan struct{}, 1),
+		updateKick:     make(chan struct{}, 1),
 		keyTouched:     map[string]time.Time{},
 		keyLogged:      map[string]time.Time{},
 	}
@@ -199,6 +203,9 @@ func (h *Hub) Run(ctx context.Context) {
 	})
 	if h.ad.Mirror != nil {
 		go h.every(ctx, h.cfg.MirrorEvery, h.SyncMirrors)
+	}
+	if h.ad.Updater != nil {
+		go h.updateLoop(ctx)
 	}
 	go h.every(ctx, 24*time.Hour, func(ctx context.Context) { _ = h.store.PruneEvents(ctx, 366*24*time.Hour) })
 	t := time.NewTicker(h.cfg.ReconcileEvery)
