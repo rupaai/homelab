@@ -81,13 +81,7 @@ with a tap. Apps don't set up their own login, secrets, files or databases: they
   not once per app per app. Done.
 <!-- /feature:deploy-loop -->
 <!-- feature:apps-no-setup -->
-- **Apps with no setup** (milestone 2): promotion modes `manual`, `auto-dev`, `auto` with
-  automatic rollback, a mirror of each app's code, signed identity headers, extra containers
-  (`services:` in `homelab.yaml`, see [docs/services.md](docs/services.md)). One trusted app
-  can use real hardware in prod: `network: host`, `devices` and `bluetooth` in `homelab.yaml`,
-  allowed by `devices` and `hardware_apps` in `config.yaml` (dev ignores them, see
-  [docs/topics/hardware.md](docs/topics/hardware.md)). `bluetooth` also turns AppArmor off for
-  that app so D-Bus works on Ubuntu. Done.
+- **Apps with no setup** (milestone 2): promotion modes `manual`, `auto-dev`, `auto` with automatic rollback, and `straight-to-prod` (new builds skip dev and go live in prod after a number of minutes set per app, default 5, 0 to 1440; a Homelab setting, not in `homelab.yaml`; held commits and missing prod secrets wait), a mirror of each app's code, signed identity headers, extra containers (`services:` in `homelab.yaml`, see [docs/services.md](docs/services.md)). One trusted app can use real hardware in prod: `network: host`, `devices` and `bluetooth` in `homelab.yaml`, allowed by `devices` and `hardware_apps` in `config.yaml` (dev ignores them, see [docs/topics/hardware.md](docs/topics/hardware.md)). `bluetooth` also turns AppArmor off for that app so D-Bus works on Ubuntu. Done.
 <!-- /feature:apps-no-setup -->
 <!-- feature:people-signin -->
 - **People and sign-in** (milestone 3): owner, admins and members, per-app access, invites
@@ -108,9 +102,12 @@ with a tap. Apps don't set up their own login, secrets, files or databases: they
   its own if a new version doesn't stay up. Admins can also restart it from Resources. Done.
   Versions: `build-N` or `vX.Y.Z` (any `v` is newer than any `build`); test versions
   `pr-N-<commit>` or `vX.Y.Z-pr.N[.<commit>]` (`internal/adapters/selfupdate/version.go`).
-  Releases are still named `build-N`. It checks GitHub for a new version every 10 minutes;
-  Refresh on that screen checks right away. `test-build.yml` deletes a PR's test version when
-  the PR closes, and sweeps all closed PRs' test versions daily.
+  Releases are still named `build-N`. Homelab checks GitHub every N minutes (default 10, 1 to
+  1440; `internal/hub/selfupdate.go`). With "Update by itself" on (off by default) it installs a
+  newer version on its own, the same way as the Update button. It skips while a test version
+  runs, while an update is proving itself, and for a version that already failed. Refresh on
+  that screen checks right away. `test-build.yml` deletes a PR's test version when the PR
+  closes, and sweeps all closed PRs' test versions daily.
 <!-- /feature:on-the-device -->
 <!-- feature:api-keys -->
 - **API keys and users API**: every app environment gets `HOMELAB_TOKEN` and
